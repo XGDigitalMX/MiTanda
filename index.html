@@ -498,6 +498,35 @@ function textoResumenTanda(){
 }
 window.MT_textoResumenTanda=textoResumenTanda;
 
+function telWa(tel){ /* normaliza a formato wa.me; 10 dígitos => México (52) */
+  var d=String(tel||'').replace(/\D/g,'');
+  if(d.length===10)d='52'+d;
+  return d;
+}
+function waLinkParticipante(p){ /* recordatorio de pago por WhatsApp, según su deuda */
+  var d=telWa(p.tel);
+  if(d.length<11)return null;
+  var r=resumenTanda(),monto=Number(S.config.monto)||0;
+  var deuda=0,rondasDeuda=0;
+  if(r.actual!==null){
+    for(var k=1;k<=r.actual;k++){
+      var f=(p.turnos||[]).length-pagosDe(k,p.id);
+      if(f>0){deuda+=f*monto;rondasDeuda++;}
+    }
+  }
+  var msg;
+  if(deuda>0&&r.actual!==null){
+    msg='Hola '+p.nombre+' 👋 Te recuerdo tu pago de la tanda «'+(MT.name||'Tanda')+'»: '+
+      (rondasDeuda>1?'tienes pendientes aportaciones de '+rondasDeuda+' rondas; ':'')+
+      'son '+money(deuda)+' en total. La ronda actual es la '+r.actual+' de '+r.n+
+      (fechaRonda(r.actual)?' ('+fmtFecha(fechaRonda(r.actual))+')':'')+'. ¡Gracias!';
+  }else{
+    msg='Hola '+p.nombre+' 👋 Vas al corriente en la tanda «'+(MT.name||'Tanda')+'». ¡Gracias!';
+  }
+  return 'https://wa.me/'+d+'?text='+encodeURIComponent(msg);
+}
+window.MT_waLinkParticipante=waLinkParticipante;
+
 /* ================= MODO RIFA: lógica ================= */
 function padNum(n){
   var cant=Number(S.config.cantidad)||100;
@@ -669,7 +698,8 @@ function renderTanda(){
     h+='<div class="prow"><span class="turno"'+(badge.length>2?' style="font-size:11px"':'')+'>'+badge+'</span><div class="sp"><b>'+esc(p.nombre)+'</b>'+(p.fijo?' 📌':'')+
       (ts.length>1?'<div class="mut">🪙 Tiene '+ts.length+' turnos: '+ts.join(' y ')+'</div>':'')+
       (org&&p.tel?'<div class="mut">📱 '+esc(p.tel)+'</div>':'')+'</div>'+
-      (org?((ts[0]!==1?'<button class="btn ghost sm" data-act="pUp" data-id="'+p.id+'" title="Subir un lugar">↑</button>':'')+
+      (org?((p.tel&&waLinkParticipante(p)?'<a class="btn ghost sm" href="'+waLinkParticipante(p)+'" target="_blank" rel="noopener" title="Recordatorio por WhatsApp" style="text-decoration:none">📲</a>':'')+
+        (ts[0]!==1?'<button class="btn ghost sm" data-act="pUp" data-id="'+p.id+'" title="Subir un lugar">↑</button>':'')+
         (ts[ts.length-1]!==r.n?'<button class="btn ghost sm" data-act="pDown" data-id="'+p.id+'" title="Bajar un lugar">↓</button>':'')+
         '<button class="btn ghost sm" data-act="pFijo" data-id="'+p.id+'" title="No mover en el sorteo">'+(p.fijo?'📌 Fijo':'Fijar')+'</button>'+
         '<button class="btn ghost sm" data-act="pDel" data-id="'+p.id+'">Quitar</button>'):'')+'</div>';
