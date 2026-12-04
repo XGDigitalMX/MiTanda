@@ -158,7 +158,9 @@ function defaultState(kind){
     config:{premio:'',precio:0,cantidad:100,fechaSorteo:'',base:'Loteria Nacional'},
     numeros:{},ganador:null};
   return {v:1,kind:'tanda',
-    config:{monto:0,periodo:'semanal',inicio:''},
+    config:{monto:0,periodo:'semanal',inicio:'',modoFechas:'intervalo',
+      diasMes:[10,25],ajusteFinde:'ninguno',diaSemana:6,cadaSemanas:1,
+      fechas:null,reglas:''},
     participantes:[],pagos:{},entregas:{}};
 }
 function normalize(st,kind){
@@ -281,16 +283,76 @@ function pagosDe(ronda,pid){ /* aportaciones pagadas de pid en esa ronda */
   var max=p?(p.turnos||[]).length:0;
   return Math.max(0,Math.min(v,max));
 }
-function fechaRonda(k){
-  if(!S.config.inicio)return null;
-  var parts=S.config.inicio.split('-').map(Number);
-  if(parts.length!==3||!parts[0])return null;
-  var d=new Date(parts[0],parts[1]-1,parts[2]);
-  var n=k-1;
-  if(S.config.periodo==='semanal')d.setDate(d.getDate()+7*n);
-  else if(S.config.periodo==='quincenal')d.setDate(d.getDate()+14*n); /* quincena = 14 días */
-  else if(S.config.periodo==='mensual')d.setMonth(d.getMonth()+n);
+function parseFechaStr(s){
+  var p=String(s||'').split('-').map(Number);
+  if(p.length!==3||!p[0])return null;
+  return new Date(p[0],p[1]-1,p[2]);
+}
+function fechaStr(d){
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+
+    String(d.getDate()).padStart(2,'0');
+}
+function ajustarFinde(f,aj){ /* si cae en fin de semana: al viernes antes o al lunes después */
+  var g=f.getDay(),d=new Date(f);
+  if(aj==='viernes'){if(g===6)d.setDate(d.getDate()-1);else if(g===0)d.setDate(d.getDate()-2);}
+  else if(aj==='lunes'){if(g===6)d.setDate(d.getDate()+2);else if(g===0)d.setDate(d.getDate()+1);}
   return d;
+}
+function genFechas(){ /* genera las fechas de todas las rondas según el modo elegido */
+  var n=totalTurnos(),cfg=S.config,out=[];
+  var ini=parseFechaStr(cfg.inicio);
+  if(!ini||!n)return out;
+  var modo=cfg.modoFechas||'intervalo',i,j;
+  if(modo==='mes'){ /* días fijos del mes, ej. 10 y 25 (la quincena real) */
+    var dias=(cfg.diasMes||[]).map(Number).filter(function(d){return d>=1&&d<=31;});
+    dias.sort(function(a,b){return a-b;});
+    if(!dias.length)dias=[15];
+    var cur=new Date(ini.getFullYear(),ini.getMonth(),1),guard=0;
+    while(out.length<n&&guard++<300){
+      for(i=0;i<dias.length&&out.length<n;i++){
+        var ult=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();
+        var f=ajustarFinde(new Date(cur.getFullYear(),cur.getMonth(),Math.min(dias[i],ult)),cfg.ajusteFinde);
+        if(f>=ini&&(!out.length||f>out[out.length-1]))out.push(f);
+      }
+      cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);
+    }
+  }else if(modo==='semana'){ /* un día de la semana: cada sábado, cada dos domingos… */
+    var target=cfg.diaSemana==null?6:Number(cfg.diaSemana);
+    var paso=7*Math.max(1,Number(cfg.cadaSemanas)||1);
+    var delta=(target-ini.getDay()+7)%7;
+    var base=new Date(ini.getFullYear(),ini.getMonth(),ini.getDate()+delta);
+    for(j=0;j<n;j++){var d2=new Date(base);d2.setDate(d2.getDate()+paso*j);out.push(d2);}
+  }else{ /* intervalo: según el periodo (quincenal = 14 días) */
+    for(var k2=0;k2<n;k2++){
+      var d3=new Date(ini);
+      if(cfg.periodo==='semanal')d3.setDate(d3.getDate()+7*k2);
+      else if(cfg.periodo==='mensual')d3.setMonth(d3.getMonth()+k2);
+      else d3.setDate(d3.getDate()+14*k2);
+      out.push(d3);
+    }
+  }
+  return out;
+}
+function materializarFechas(){S.config.fechas=genFechas().map(fechaStr);}
+window.MT_materializarFechas=materializarFechas;
+function descFechas(){ /* descripción corta del modo, para resúmenes */
+  var cfg=S.config,modo=cfg.modoFechas||'intervalo';
+  if(modo==='mes')return 'días '+(cfg.diasMes||[]).join(' y ')+' de cada mes';
+  if(modo==='semana'){
+    var dias=['domingos','lunes','martes','miércoles','jueves','viernes','sábados'];
+    return ((Number(cfg.cadaSemanas)||1)>1?'cada dos ':'cada ')+(dias[Number(cfg.diaSemana)||0]||'');
+  }
+  if(modo==='manual')return 'fechas definidas una por una';
+  return cfg.periodo;
+}
+function fechaRonda(k){
+  /* manda la fecha guardada (editable una por una); si no hay, se calcula */
+  if(Array.isArray(S.config.fechas)&&S.config.fechas[k-1]){
+    var pf=parseFechaStr(S.config.fechas[k-1]);
+    if(pf)return pf;
+  }
+  var gen=genFechas();
+  return gen[k-1]||null;
 }
 function fmtFecha(d){
   if(!d)return '—';
@@ -415,7 +477,7 @@ function toggleEntrega(ronda){
 function textoResumenTanda(){
   var r=resumenTanda();
   var lines=['🪙 *'+(MT.name||'Tanda')+'*'];
-  lines.push('Aportación: '+money(r.monto)+' ('+S.config.periodo+')');
+  lines.push('Aportación: '+money(r.monto)+' ('+descFechas()+')');
   lines.push('Total juntado: '+money(r.totalJuntado));
   if(r.terminada){lines.push('✅ Tanda terminada. ¡Gracias a todos!');}
   else if(r.actual!==null){
@@ -431,6 +493,7 @@ function textoResumenTanda(){
     else lines.push('✅ Todos pagaron esta ronda');
     if(r.atrasados.length)lines.push('⚠️ Atrasados de rondas anteriores: '+r.atrasados.map(function(p){return p.nombre;}).join(', '));
   }
+  if(S.config.reglas)lines.push('','📋 *Reglas:*',S.config.reglas);
   return lines.join('\n');
 }
 window.MT_textoResumenTanda=textoResumenTanda;
@@ -551,6 +614,7 @@ function renderTanda(){
 
   /* Configuración */
   if(org){
+    var modo=cfg.modoFechas||'intervalo';
     h+='<div class="card"><h2 class="sec">Configuración</h2>'+
       '<label class="f">Aportación por ronda ($)</label><input class="in" id="cfgMonto" type="number" min="0" inputmode="numeric" value="'+(cfg.monto||'')+'">'+
       '<div class="two"><div><label class="f">Periodo</label><select class="in" id="cfgPeriodo">'+
@@ -558,10 +622,42 @@ function renderTanda(){
         return '<option value="'+p+'"'+(cfg.periodo===p?' selected':'')+'>'+p+'</option>';}).join('')+
       '</select></div>'+
       '<div><label class="f">Fecha de inicio</label><input class="in" id="cfgInicio" type="date" value="'+esc(cfg.inicio||'')+'"></div></div>'+
-      '<button class="btn sm" style="margin-top:12px" data-act="cfgSave">Guardar configuración</button></div>';
+      '<label class="f">¿Cómo caen las fechas de pago?</label><select class="in" id="cfgModo">'+
+      [['intervalo','Según el periodo (semanal / quincenal = 14 días / mensual)'],
+       ['mes','Días fijos del mes (ej. 10 y 25)'],
+       ['semana','Un día de la semana (ej. cada sábado)'],
+       ['manual','Manuales: yo pongo cada fecha']].map(function(o){
+        return '<option value="'+o[0]+'"'+(modo===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+
+      '</select>'+
+      '<div id="cfgMesBox" style="display:'+(modo==='mes'?'':'none')+'">'+
+      '<label class="f">Días del mes (separados por coma)</label><input class="in" id="cfgDiasMes" type="text" inputmode="numeric" value="'+esc((cfg.diasMes||[10,25]).join(', '))+'" placeholder="Ej. 10, 25">'+
+      '<label class="f">Si la fecha cae en fin de semana</label><select class="in" id="cfgAjuste">'+
+      [['ninguno','Se queda ese día'],['viernes','Se pasa al viernes anterior'],['lunes','Se pasa al lunes siguiente']].map(function(o){
+        return '<option value="'+o[0]+'"'+(cfg.ajusteFinde===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+
+      '</select></div>'+
+      '<div id="cfgSemanaBox" style="display:'+(modo==='semana'?'':'none')+'">'+
+      '<div class="two"><div><label class="f">Día de la semana</label><select class="in" id="cfgDiaSemana">'+
+      ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].map(function(dn,di){
+        return '<option value="'+di+'"'+(Number(cfg.diaSemana||0)===di?' selected':'')+'>'+dn+'</option>';}).join('')+
+      '</select></div>'+
+      '<div><label class="f">Frecuencia</label><select class="in" id="cfgCadaSemanas">'+
+      [['1','Cada semana'],['2','Cada dos semanas']].map(function(o){
+        return '<option value="'+o[0]+'"'+(String(cfg.cadaSemanas||1)===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+
+      '</select></div></div></div>'+
+      '<p class="mut" id="cfgManualNota" style="display:'+(modo==='manual'?'':'none')+';margin:8px 0 0">La primera versión de las fechas sale del periodo; después ajustas cada una en la tarjeta «Fechas de pago».</p>'+
+      '<label class="f">Reglas de la tanda (multas, atrasos, salidas…)</label>'+
+      '<textarea class="in" id="cfgReglas" rows="6" maxlength="1200" placeholder="Las reglas que verán todos los participantes…">'+esc(cfg.reglas||'')+'</textarea>'+
+      '<button class="btn ghost sm" style="margin-top:6px" data-act="reglasSugeridas">Usar texto sugerido</button>'+
+      '<br><button class="btn sm" style="margin-top:12px" data-act="cfgSave">Guardar configuración</button></div>';
   }else{
     h+='<div class="card"><p class="mut" style="margin:0">Aportación: <b>'+money(cfg.monto)+'</b> · '+
-      esc(cfg.periodo)+' · Inicio: '+fmtFecha(fechaRonda(1))+'</p></div>';
+      esc(descFechas())+' · Inicio: '+fmtFecha(fechaRonda(1))+'</p></div>';
+  }
+
+  /* Reglas (las ven todos) */
+  if(cfg.reglas){
+    h+='<div class="card"><h2 class="sec">📋 Reglas de la tanda</h2>'+
+      '<p style="white-space:pre-line;margin:0">'+esc(cfg.reglas)+'</p></div>';
   }
 
   /* Participantes */
@@ -588,6 +684,19 @@ function renderTanda(){
       '<label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" class="chk" id="pFijo"><span>📌 No mover en el sorteo (sus turnos quedan fijos)</span></label>'+
       '<div class="row" style="margin-top:12px"><button class="btn sm" data-act="pAdd">+ Agregar</button>'+
       (r.n>1?'<button class="btn sec sm" data-act="sortear">🎲 Sortear turnos</button>':'')+'</div></div>';
+  }
+
+  /* Fechas de pago (editables una por una) */
+  if(r.n){
+    h+='<h2 class="sec">Fechas de pago</h2><div class="card"><div class="plist">';
+    for(var kf=1;kf<=r.n;kf++){
+      var recf=receptorDe(kf),ff=fechaRonda(kf);
+      h+='<div class="row" style="gap:10px"><span class="turno" style="width:26px;height:26px;font-size:12px">'+kf+'</span>'+
+        '<span class="sp">'+esc(recf?recf.nombre:'—')+'</span>'+
+        (org?'<input type="date" class="in" style="width:auto;padding:6px 8px" data-fecha="'+kf+'" value="'+(ff?fechaStr(ff):'')+'">'
+            :'<b>'+fmtFecha(ff)+'</b>')+'</div>';
+    }
+    h+='</div>'+(org?'<p class="mut" style="margin:8px 0 0">Si una fecha se mueve (fin de semana, día festivo…), cámbiala aquí y se guarda sola.</p>':'')+'</div>';
   }
 
   /* Rondas */
@@ -859,6 +968,15 @@ function startSync(){
 }
 
 /* ---------- despachador de acciones ---------- */
+var REGLAS_TEXTO=[
+'1. La aportación es por turno: quien tiene 2 turnos paga doble. El pago se hace a más tardar el día de la fecha de cada ronda.',
+'2. La entrega se hace el mismo día de la ronda, cuando ya pagaron todos.',
+'3. Atraso: multa de $___ por cada día de retraso. Quien se atrase ___ veces pierde su lugar en la siguiente tanda.',
+'4. Quien ya recibió su tanda y deja de pagar le debe el resto al grupo, y no vuelve a entrar a otra tanda hasta liquidar.',
+'5. Si alguien se sale antes de recibir, se le devuelve lo que aportó al terminar la tanda (y pierde su turno).',
+'6. Los turnos marcados 📌 fijos no se mueven en el sorteo.'
+].join('\n');
+
 document.addEventListener('click',function(ev){
   var el=ev.target.closest('[data-act]');
   if(!el)return;
@@ -879,7 +997,25 @@ document.addEventListener('click',function(ev){
       S.config.monto=Math.max(0,Number(document.getElementById('cfgMonto').value)||0);
       S.config.periodo=document.getElementById('cfgPeriodo').value;
       S.config.inicio=document.getElementById('cfgInicio').value||'';
+      var md=document.getElementById('cfgModo');if(md)S.config.modoFechas=md.value;
+      var dm=document.getElementById('cfgDiasMes');
+      if(dm){
+        var parsed=dm.value.split(',').map(function(x){
+          return Number(String(x).replace(/[^0-9]/g,''));}).filter(function(d){return d>=1&&d<=31;});
+        var uniq=[];parsed.forEach(function(d){if(uniq.indexOf(d)<0)uniq.push(d);});
+        uniq.sort(function(a,b){return a-b;});
+        if(uniq.length)S.config.diasMes=uniq;
+      }
+      var aj=document.getElementById('cfgAjuste');if(aj)S.config.ajusteFinde=aj.value;
+      var ds=document.getElementById('cfgDiaSemana');if(ds)S.config.diaSemana=Number(ds.value);
+      var cs=document.getElementById('cfgCadaSemanas');if(cs)S.config.cadaSemanas=Number(cs.value)||1;
+      var rg=document.getElementById('cfgReglas');if(rg)S.config.reglas=rg.value.trim();
+      materializarFechas();
       save();render();toast('Configuración guardada'); break; }
+    case 'reglasSugeridas': {
+      var ta=document.getElementById('cfgReglas');
+      if(ta){ta.value=REGLAS_TEXTO;ta.focus();}
+      break; }
     case 'cfgSaveRifa': {
       S.config.premio=document.getElementById('cfgPremio').value.trim();
       S.config.precio=Math.max(0,Number(document.getElementById('cfgPrecio').value)||0);
@@ -902,7 +1038,7 @@ document.addEventListener('click',function(ev){
         removeParticipante(el.dataset.id);
       break;
     case 'sortear':
-      if(confirm('¿Sortear los turnos entre todos los participantes?'))
+      if(confirm('¿Sortear los turnos? Los marcados 📌 fijos no se mueven.'))
         { if(sortearTurnos())toast('Turnos sorteados'); }
       break;
     case 'entrega': toggleEntrega(Number(el.dataset.ronda)); break;
@@ -932,6 +1068,24 @@ document.addEventListener('click',function(ev){
   }
 });
 document.addEventListener('change',function(ev){
+  var t=ev.target;
+  if(t.id==='cfgModo'){ /* mostrar solo los campos del modo elegido */
+    var mb=document.getElementById('cfgMesBox'),sb=document.getElementById('cfgSemanaBox'),
+        mn=document.getElementById('cfgManualNota');
+    if(mb)mb.style.display=t.value==='mes'?'':'none';
+    if(sb)sb.style.display=t.value==='semana'?'':'none';
+    if(mn)mn.style.display=t.value==='manual'?'':'none';
+    return;
+  }
+  if(t.dataset&&t.dataset.fecha&&!MT.consulta){ /* fecha editada una por una */
+    var kf2=Number(t.dataset.fecha);
+    if(t.value){
+      if(!Array.isArray(S.config.fechas))materializarFechas();
+      S.config.fechas[kf2-1]=t.value;
+      save();render();toast('Fecha de la ronda '+kf2+' actualizada');
+    }
+    return;
+  }
   var el=ev.target.closest('[data-pago]');
   if(!el)return;
   togglePago(Number(el.dataset.pago),el.dataset.id,Number(el.dataset.idx||0));
