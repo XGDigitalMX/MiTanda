@@ -170,6 +170,27 @@ function normalize(st,kind){
     if(!Array.isArray(out.participantes))out.participantes=[];
     if(!out.pagos||typeof out.pagos!=='object')out.pagos={};
     if(!out.entregas||typeof out.entregas!=='object')out.entregas={};
+    /* Migración: antes cada participante tenía UN turno (p.turno) y los
+       pagos eran booleanos. Ahora p.turnos es un arreglo (una persona
+       puede tener 2+ turnos) y pagos[ronda][pid] es la CUENTA de
+       aportaciones pagadas por esa persona en esa ronda. */
+    out.participantes.forEach(function(p){
+      if(!Array.isArray(p.turnos)||!p.turnos.length)p.turnos=[Number(p.turno)||0];
+      p.turnos=p.turnos.map(function(n){return Number(n)||0;});
+      delete p.turno;
+    });
+    Object.keys(out.pagos).forEach(function(k){
+      var pg=out.pagos[k]||{};
+      Object.keys(pg).forEach(function(pid){if(pg[pid]===true)pg[pid]=1;});
+    });
+    /* Reparar numeración: orden estable por turno actual, reasignar 1..N */
+    var flat=[];
+    out.participantes.forEach(function(p,pi){
+      p.turnos.forEach(function(t){flat.push({pi:pi,t:t||999});});
+    });
+    flat.sort(function(a,b){return a.t-b.t;});
+    out.participantes.forEach(function(p){p.turnos=[];});
+    flat.forEach(function(s,i){out.participantes[s.pi].turnos.push(i+1);});
   }else{
     if(!out.numeros||typeof out.numeros!=='object')out.numeros={};
     if(!('ganador' in out))out.ganador=null;
@@ -223,12 +244,41 @@ function applyMode(){
   document.body.classList.toggle('consulta',MT.consulta);
 }
 
-/* ================= MODO TANDA: lógica ================= */
-function porTurno(){
-  return S.participantes.slice().sort(function(a,b){return (a.turno||0)-(b.turno||0);});
+/* ================= MODO TANDA: lógica =================
+   Una persona puede tener 2 o más turnos: paga una aportación por cada
+   turno en cada ronda y recibe la tanda en cada uno de sus turnos.
+   Total de rondas = total de turnos. Quien organiza normalmente toma
+   el turno 1. */
+function turnosDe(p){return (p.turnos||[]).slice().sort(function(a,b){return a-b;});}
+function totalTurnos(){
+  return S.participantes.reduce(function(a,p){return a+((p.turnos||[]).length);},0);
+}
+function slots(){ /* [{p, turno}] de todos los turnos, en orden */
+  var out=[];
+  S.participantes.forEach(function(p){
+    turnosDe(p).forEach(function(t){out.push({p:p,turno:t});});
+  });
+  return out.sort(function(a,b){return a.turno-b.turno;});
+}
+function porTurno(){ /* participantes ordenados por su primer turno */
+  return S.participantes.slice().sort(function(a,b){
+    return (turnosDe(a)[0]||999)-(turnosDe(b)[0]||999);});
 }
 function receptorDe(ronda){
-  return S.participantes.find(function(p){return p.turno===ronda;})||null;
+  return S.participantes.find(function(p){return (p.turnos||[]).indexOf(ronda)>=0;})||null;
+}
+function aplicarOrden(list){ /* list = slots en el orden deseado; reasigna 1..N */
+  S.participantes.forEach(function(p){p.turnos=[];});
+  list.forEach(function(s,i){s.p.turnos.push(i+1);});
+  S.participantes.forEach(function(p){p.turnos.sort(function(a,b){return a-b;});});
+}
+function pagosDe(ronda,pid){ /* aportaciones pagadas de pid en esa ronda */
+  var v=(S.pagos[String(ronda)]||{})[pid];
+  if(v===true)return 1;
+  v=Number(v)||0;
+  var p=S.participantes.find(function(x){return x.id===pid;});
+  var max=p?(p.turnos||[]).length:0;
+  return Math.max(0,Math.min(v,max));
 }
 function fechaRonda(k){
   if(!S.config.inicio)return null;
@@ -247,15 +297,15 @@ function fmtFecha(d){
   catch(e){return d.toISOString().slice(0,10);}
 }
 function rondaCompleta(k){
-  var pg=S.pagos[String(k)]||{};
-  return S.participantes.length>0&&S.participantes.every(function(p){return pg[p.id];});
+  return totalTurnos()>0&&S.participantes.every(function(p){
+    return pagosDe(k,p.id)>=(p.turnos||[]).length;});
 }
 function resumenTanda(){
-  var n=S.participantes.length,monto=Number(S.config.monto)||0;
+  var n=totalTurnos(),personas=S.participantes.length,monto=Number(S.config.monto)||0;
   var total=0;
   Object.keys(S.pagos).forEach(function(k){
     var pg=S.pagos[k]||{};
-    Object.keys(pg).forEach(function(pid){if(pg[pid])total+=monto;});
+    Object.keys(pg).forEach(function(pid){total+=pagosDe(Number(k),pid)*monto;});
   });
   var actual=null;
   for(var k=1;k<=n;k++){if(!S.entregas[String(k)]){actual=k;break;}}
@@ -263,51 +313,70 @@ function resumenTanda(){
   if(actual!==null){
     S.participantes.forEach(function(p){
       for(var r=1;r<actual;r++){
-        if(!(S.pagos[String(r)]||{})[p.id]){atrasados.push(p);break;}
+        if(pagosDe(r,p.id)<(p.turnos||[]).length){atrasados.push(p);break;}
       }
     });
   }
   var prox=null;
   if(actual!==null){
     var rec=receptorDe(actual);
-    if(rec)prox={ronda:actual,nombre:rec.nombre,turno:rec.turno,fecha:fechaRonda(actual)};
+    if(rec)prox={ronda:actual,nombre:rec.nombre,turno:actual,fecha:fechaRonda(actual)};
   }
-  return {n:n,monto:monto,totalJuntado:total,actual:actual,atrasados:atrasados,proxima:prox,
-          terminada:n>0&&actual===null};
+  return {n:n,personas:personas,monto:monto,totalJuntado:total,actual:actual,
+          atrasados:atrasados,proxima:prox,terminada:n>0&&actual===null};
 }
 window.MT_resumenTanda=resumenTanda;
 window.MT_fechaRonda=fechaRonda;
 
-function renumerar(){
-  var list=porTurno();
-  list.forEach(function(p,i){p.turno=i+1;});
-}
-function addParticipante(nombre,tel){
+function renumerar(){aplicarOrden(slots());}
+function addParticipante(nombre,tel,cant,alInicio){
   if(MT.consulta)return false;
   nombre=(nombre||'').trim();if(!nombre)return false;
-  S.participantes.push({id:uid(),nombre:nombre,tel:(tel||'').trim(),turno:S.participantes.length+1});
-  renumerar();save();render();return true;
+  cant=Math.max(1,Math.min(10,Number(cant)||1));
+  var p={id:uid(),nombre:nombre,tel:(tel||'').trim(),turnos:[]};
+  S.participantes.push(p);
+  var nuevos=[];for(var i=0;i<cant;i++)nuevos.push({p:p});
+  aplicarOrden(alInicio?nuevos.concat(slots()):slots().concat(nuevos));
+  save();render();return true;
 }
 function removeParticipante(pid){
   if(MT.consulta)return false;
   S.participantes=S.participantes.filter(function(p){return p.id!==pid;});
   renumerar();save();render();return true;
 }
+function moverAlInicio(pid){ /* poner los turnos de alguien hasta adelante (turno 1) */
+  if(MT.consulta)return false;
+  var list=slots();
+  var mios=list.filter(function(s){return s.p.id===pid;});
+  if(!mios.length||list[0].p.id===pid)return false;
+  aplicarOrden(mios.concat(list.filter(function(s){return s.p.id!==pid;})));
+  save();render();return true;
+}
+window.MT_moverAlInicio=moverAlInicio;
 function sortearTurnos(){
   if(MT.consulta)return false;
-  var turnos=S.participantes.map(function(p){return p.turno;});
-  for(var i=turnos.length-1;i>0;i--){
+  var list=slots();if(list.length<2)return false;
+  var nums=list.map(function(s){return s.turno;});
+  for(var i=nums.length-1;i>0;i--){
     var j=Math.floor(Math.random()*(i+1));
-    var t=turnos[i];turnos[i]=turnos[j];turnos[j]=t;
+    var t=nums[i];nums[i]=nums[j];nums[j]=t;
   }
-  S.participantes.forEach(function(p,i){p.turno=turnos[i];});
-  renumerar();save();render();return true;
+  var porNum=list.map(function(s,i){return {p:s.p,nuevo:nums[i]};})
+    .sort(function(a,b){return a.nuevo-b.nuevo;});
+  aplicarOrden(porNum);
+  save();render();return true;
 }
-function togglePago(ronda,pid){
+function togglePago(ronda,pid,idx){
   if(MT.consulta)return false;
+  var p=S.participantes.find(function(x){return x.id===pid;});
+  if(!p)return false;
+  idx=(idx===undefined||idx===null)?0:Number(idx);
+  var cur=pagosDe(ronda,pid);
+  var next=(cur>idx)?idx:idx+1;
+  next=Math.max(0,Math.min(next,(p.turnos||[]).length));
   var k=String(ronda);
   if(!S.pagos[k])S.pagos[k]={};
-  if(S.pagos[k][pid])delete S.pagos[k][pid];else S.pagos[k][pid]=true;
+  if(next>0)S.pagos[k][pid]=next;else delete S.pagos[k][pid];
   save();render();return true;
 }
 function toggleEntrega(ronda){
@@ -326,9 +395,12 @@ function textoResumenTanda(){
     var rec=receptorDe(r.actual);
     lines.push('📍 Ronda actual: '+r.actual+' de '+r.n);
     if(rec)lines.push('🎉 Recibe: '+rec.nombre+' — '+fmtFecha(fechaRonda(r.actual)));
-    var pg=S.pagos[String(r.actual)]||{};
-    var faltan=S.participantes.filter(function(p){return !pg[p.id];});
-    if(faltan.length)lines.push('⏳ Faltan por pagar esta ronda: '+faltan.map(function(p){return p.nombre;}).join(', '));
+    var faltan=[];
+    S.participantes.forEach(function(p){
+      var f=(p.turnos||[]).length-pagosDe(r.actual,p.id);
+      if(f>0)faltan.push(p.nombre+(f>1?' (le faltan '+f+' de '+p.turnos.length+')':''));
+    });
+    if(faltan.length)lines.push('⏳ Faltan por pagar esta ronda: '+faltan.join(', '));
     else lines.push('✅ Todos pagaron esta ronda');
     if(r.atrasados.length)lines.push('⚠️ Atrasados de rondas anteriores: '+r.atrasados.map(function(p){return p.nombre;}).join(', '));
   }
@@ -441,7 +513,7 @@ function renderTanda(){
   h+='<div class="card"><div class="stat">'+
     '<div><span class="big">'+money(r.totalJuntado)+'</span><small>Total juntado</small></div>'+
     '<div><span class="big">'+(r.actual!==null?('Ronda '+r.actual+' de '+r.n):'—')+'</span><small>Ronda actual</small></div>'+
-    '<div><span class="big">'+r.n+'</span><small>Participantes</small></div></div>';
+    '<div><span class="big">'+r.n+'</span><small>Turnos</small></div></div>';
   if(r.terminada)h+='<p style="margin:10px 0 0"><span class="tag g">✅ Tanda terminada</span></p>';
   else if(r.proxima)h+='<p class="mut" style="margin:10px 0 0">🎉 Próxima entrega: <b>'+esc(r.proxima.nombre)+
     '</b> · '+fmtFecha(r.proxima.fecha)+'</p>';
@@ -466,18 +538,24 @@ function renderTanda(){
   }
 
   /* Participantes */
-  h+='<h2 class="sec">Participantes ('+r.n+')</h2><div class="plist">';
-  if(!r.n)h+='<div class="card empty">Todavía no hay participantes.'+(org?' Agrega el primero abajo.':'')+'</div>';
+  h+='<h2 class="sec">Participantes ('+r.personas+' personas · '+r.n+' turnos)</h2><div class="plist">';
+  if(!r.n)h+='<div class="card empty">Todavía no hay participantes.'+(org?' Agrega el primero abajo: normalmente quien organiza toma el turno 1.':'')+'</div>';
   porTurno().forEach(function(p){
-    h+='<div class="prow"><span class="turno">'+p.turno+'</span><div class="sp"><b>'+esc(p.nombre)+'</b>'+
+    var ts=turnosDe(p);
+    var badge=ts.join('·');
+    h+='<div class="prow"><span class="turno"'+(badge.length>2?' style="font-size:11px"':'')+'>'+badge+'</span><div class="sp"><b>'+esc(p.nombre)+'</b>'+
+      (ts.length>1?'<div class="mut">🪙 Tiene '+ts.length+' turnos: '+ts.join(' y ')+'</div>':'')+
       (org&&p.tel?'<div class="mut">📱 '+esc(p.tel)+'</div>':'')+'</div>'+
-      (org?'<button class="btn ghost sm" data-act="pDel" data-id="'+p.id+'">Quitar</button>':'')+'</div>';
+      (org?((ts[0]!==1?'<button class="btn ghost sm" data-act="pFirst" data-id="'+p.id+'" title="Poner en el turno 1">⬆️ Turno 1</button>':'')+
+        '<button class="btn ghost sm" data-act="pDel" data-id="'+p.id+'">Quitar</button>'):'')+'</div>';
   });
   h+='</div>';
   if(org){
     h+='<div class="card"><h2 class="sec">Agregar participante</h2>'+
       '<label class="f">Nombre</label><input class="in" id="pNombre" type="text" maxlength="60" placeholder="Ej. María">'+
       '<label class="f">Teléfono (opcional, solo lo ves tú)</label><input class="in" id="pTel" type="tel" maxlength="25" placeholder="81 0000 0000">'+
+      '<div class="two"><div><label class="f">¿Cuántos turnos toma?</label><input class="in" id="pCant" type="number" min="1" max="10" value="1" inputmode="numeric"></div>'+
+      '<div><label class="f">Orden</label><label class="row" style="gap:8px;margin-top:6px"><input type="checkbox" class="chk" id="pPrimero"><span>Poner en el turno 1 (como quien organiza)</span></label></div></div>'+
       '<div class="row" style="margin-top:12px"><button class="btn sm" data-act="pAdd">+ Agregar</button>'+
       (r.n>1?'<button class="btn sec sm" data-act="sortear">🎲 Sortear turnos</button>':'')+'</div></div>';
   }
@@ -487,9 +565,8 @@ function renderTanda(){
   if(!r.n)h+='<div class="card empty">Las rondas aparecen cuando haya participantes.</div>';
   for(var k=1;k<=r.n;k++)(function(k){
     var rec=receptorDe(k);
-    var pg=S.pagos[String(k)]||{};
-    var pagados=S.participantes.filter(function(p){return pg[p.id];}).length;
-    var juntado=pagados*r.monto,meta=r.n*r.monto;
+    var aport=S.participantes.reduce(function(a,p){return a+pagosDe(k,p.id);},0);
+    var juntado=aport*r.monto,meta=r.n*r.monto;
     var entregada=!!S.entregas[String(k)];
     var esActual=r.actual===k;
     h+='<div class="card'+(esActual?' ronda-actual':'')+'"><div class="row"><b class="sp">Ronda '+k+' de '+r.n+'</b>'+
@@ -497,12 +574,13 @@ function renderTanda(){
       (entregada?'<span class="tag g">Entregada</span>':'')+'</div>'+
       '<p class="mut" style="margin:4px 0">📅 '+fmtFecha(fechaRonda(k))+' · 🎉 Recibe: <b>'+esc(rec?rec.nombre:'—')+'</b></p>'+
       '<div class="plist" style="margin:8px 0">';
-    porTurno().forEach(function(p){
-      var pago=!!pg[p.id];
-      h+='<div class="row" style="gap:10px"><span class="turno" style="width:26px;height:26px;font-size:12px">'+p.turno+'</span>'+
-        '<span class="sp">'+esc(p.nombre)+'</span>'+
+    slots().forEach(function(s){
+      var p=s.p,idx=turnosDe(p).indexOf(s.turno);
+      var pago=pagosDe(k,p.id)>idx;
+      h+='<div class="row" style="gap:10px"><span class="turno" style="width:26px;height:26px;font-size:12px">'+s.turno+'</span>'+
+        '<span class="sp">'+esc(p.nombre)+((p.turnos||[]).length>1?' <span class="mut">(turno '+s.turno+')</span>':'')+'</span>'+
         (org
-          ? '<input type="checkbox" class="chk" data-pago="'+k+'" data-id="'+p.id+'"'+(pago?' checked':'')+'>'
+          ? '<input type="checkbox" class="chk" data-pago="'+k+'" data-id="'+p.id+'" data-idx="'+idx+'"'+(pago?' checked':'')+'>'
           : '<span class="paidchip '+(pago?'si':'no')+'">'+(pago?'✓ Pagó':'Pendiente')+'</span>')+
         '</div>';
     });
@@ -781,8 +859,11 @@ document.addEventListener('click',function(ev){
       save();render();toast('Configuración guardada'); break; }
     case 'pAdd': {
       var n=document.getElementById('pNombre'),t=document.getElementById('pTel');
-      if(!addParticipante(n.value,t.value))toast('Escribe el nombre del participante');
+      var c=document.getElementById('pCant'),f=document.getElementById('pPrimero');
+      if(!addParticipante(n.value,t.value,c?Number(c.value)||1:1,!!(f&&f.checked)))
+        toast('Escribe el nombre del participante');
       break; }
+    case 'pFirst': moverAlInicio(el.dataset.id); break;
     case 'pDel':
       if(confirm('¿Quitar a este participante? Sus pagos registrados se conservan en el historial de rondas.'))
         removeParticipante(el.dataset.id);
@@ -820,7 +901,7 @@ document.addEventListener('click',function(ev){
 document.addEventListener('change',function(ev){
   var el=ev.target.closest('[data-pago]');
   if(!el)return;
-  togglePago(Number(el.dataset.pago),el.dataset.id);
+  togglePago(Number(el.dataset.pago),el.dataset.id,Number(el.dataset.idx||0));
 });
 
 /* ---------- entrada ---------- */
