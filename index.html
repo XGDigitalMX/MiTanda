@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MiTanda — Tandas y Rifas</title>
+<style>
+:root{
+  --amber-900:#78350f; --amber-700:#b45309; --amber-600:#d97706; --amber-500:#f59e0b;
+  --amber-100:#fef3c7; --amber-50:#fffbeb;
+  --bg:#fffaf0; --card:#ffffff; --ink:#292018; --muted:#8a7a63; --line:#f0e2c8;
+  --ok:#15803d; --ok-bg:#dcfce7; --warn:#b45309; --bad:#b91c1c; --bad-bg:#fee2e2;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#1c1410; --card:#2a2019; --ink:#f5ead9; --muted:#b8a88f; --line:#453723;
+         --amber-100:#453410; --amber-50:#241a10; --ok-bg:#14532d; --bad-bg:#450a0a; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased}
+#app{max-width:720px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+.top{background:linear-gradient(135deg,var(--amber-900),var(--amber-700));color:#fff;padding:16px}
+.top h1{margin:0;font-size:24px;letter-spacing:.5px;text-transform:uppercase}
+.top h1 small{display:block;font-size:12.5px;font-weight:400;text-transform:none;letter-spacing:0;opacity:.85;margin-top:2px}
+.top .row{display:flex;align-items:flex-start;gap:8px}
+.top .row h1{flex:1}
+main{padding:14px;width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;
+  box-shadow:0 1px 2px rgba(120,53,15,.06)}
+h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--amber-700);margin:18px 0 8px}
+.card h2.sec{margin-top:0}
+.f{display:block;font-size:12.5px;color:var(--muted);margin:10px 0 4px}
+.in{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:16px;
+  background:var(--card);color:var(--ink)}
+textarea.in{resize:vertical}
+.btn{display:inline-block;border:0;border-radius:10px;padding:11px 16px;font-size:15px;font-weight:600;
+  background:var(--amber-600);color:#fff;cursor:pointer;text-align:center}
+.btn:active{filter:brightness(.92)}
+.btn.sec{background:transparent;color:var(--amber-700);border:1.5px solid var(--amber-600)}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.btn.danger{background:var(--bad)}
+.btn.sm{padding:7px 12px;font-size:13.5px}
+.btn.blk{width:100%}
+.btn[disabled]{opacity:.55}
+.ib{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:10px;padding:8px 11px;font-size:15px;cursor:pointer}
+.mut{color:var(--muted);font-size:13.5px}
+.row{display:flex;align-items:center;gap:8px}
+.sp{flex:1}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2.5px 8px;border-radius:999px;background:var(--amber-100);color:var(--amber-700)}
+.tag.g{background:var(--ok-bg);color:var(--ok)}
+.tag.r{background:var(--bad-bg);color:var(--bad)}
+.tag.gr{background:var(--line);color:var(--muted)}
+.stat{display:flex;gap:10px}
+.stat>div{flex:1;background:var(--amber-50);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stat .big{display:block;font-size:21px;font-weight:800;color:var(--amber-900)}
+@media (prefers-color-scheme: dark){ .stat .big{color:var(--amber-500)} }
+.stat small{color:var(--muted);font-size:11.5px}
+.kindpick{display:flex;gap:10px}
+.kindpick button{flex:1;padding:14px 10px;border-radius:12px;border:2px solid var(--line);background:var(--card);
+  font-size:16px;font-weight:700;color:var(--muted);cursor:pointer}
+.kindpick button.on{border-color:var(--amber-600);color:var(--amber-700);background:var(--amber-50)}
+.kindpick button small{display:block;font-weight:400;font-size:12px;margin-top:3px}
+.plist{display:flex;flex-direction:column;gap:8px}
+.prow{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
+  border-radius:12px;padding:9px 12px}
+.turno{width:34px;height:34px;border-radius:50%;background:var(--amber-600);color:#fff;font-weight:800;
+  display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+.chk{width:26px;height:26px;accent-color:var(--ok);flex:none}
+.paidchip{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px}
+.paidchip.si{background:var(--ok-bg);color:var(--ok)}
+.paidchip.no{background:var(--line);color:var(--muted)}
+.ronda-actual{outline:2px solid var(--amber-500);outline-offset:-1px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+@media (min-width:560px){ .grid{grid-template-columns:repeat(8,1fr)} }
+.num{border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:8px 2px 6px;text-align:center;
+  cursor:pointer;min-height:52px;display:flex;flex-direction:column;justify-content:center;gap:1px}
+.num b{font-size:16px}
+.num small{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.num.apartado{background:var(--amber-500);border-color:var(--amber-500);color:#fff}
+.num.apartado small{color:#fff;opacity:.85}
+.num.pagado{background:var(--amber-900);border-color:var(--amber-900);color:#fff}
+.num.pagado small{color:#fff;opacity:.85}
+.num.ganador{outline:3px solid var(--ok);outline-offset:1px}
+.winner{background:linear-gradient(135deg,#fef3c7,#fde68a);border:2px solid var(--amber-500);border-radius:14px;
+  padding:16px;text-align:center;color:#78350f;margin-bottom:12px}
+.winner .wnum{font-size:40px;font-weight:900;line-height:1}
+#sheetRoot:empty{display:none}
+.sheetWrap{position:fixed;inset:0;background:rgba(30,18,4,.5);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.sheet{background:var(--card);color:var(--ink);width:100%;max-width:720px;max-height:88vh;overflow:auto;
+  border-radius:18px 18px 0 0;padding:16px}
+.sheet h3{margin:2px 0 6px;font-size:17px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#292018;color:#fff;
+  padding:11px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:99;
+  max-width:92vw;text-align:center}
+#toast.show{opacity:.95}
+.err{border-color:var(--bad)!important;color:var(--bad)}
+.two{display:flex;gap:10px}.two>div{flex:1}
+.empty{padding:22px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheetRoot"></div>
+<div id="toast"></div>
+<script>
+'use strict';
+/* ============ MiTanda: tandas y rifas con nube (Supabase) ============
+   Mismo patrón que Mi Liga: un archivo, estado JSON completo por grupo,
+   acceso solo por RPC (mt_*), PIN guardado por dispositivo. */
+var SUPA='https://tyoplpwmgynwsgttodzp.supabase.co';
+var ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR5b3BscHdtZ3lud3NndHRvZHpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMjY0ODYsImV4cCI6MjExMTgwMjQ4Nn0.IETzj2hvr38uP31DkwzZQRfq_y12__PiyRXSw5w7DV0';
+var UUIDRE=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+function rpc(fn,args){
+  return fetch(SUPA+'/rest/v1/rpc/'+fn,{method:'POST',
+    headers:{'apikey':ANON,'Authorization':'Bearer '+ANON,'Content-Type':'application/json'},
+    body:JSON.stringify(args)})
+    .then(function(r){return r.json().catch(function(){return undefined;});})
+    .catch(function(){return undefined;}); /* undefined = fallo de red; null = la RPC devolvió null */
+}
+window.MT_rpc=rpc;
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+function money(n){return '$'+Number(n||0).toLocaleString('es-MX');}
+function toast(msg){
+  var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show');},2600);
+}
+function copyText(txt,okMsg){
+  function done(){toast(okMsg||'Copiado');}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done).catch(function(){fallback();});
+  } else fallback();
+  function fallback(){
+    var ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);
+    ta.select();try{document.execCommand('copy');done();}catch(e){toast('No se pudo copiar');}
+    document.body.removeChild(ta);
+  }
+}
+/* ---------- hojas (bottom sheet) ---------- */
+function openSheet(html){
+  document.getElementById('sheetRoot').innerHTML=
+    '<div class="sheetWrap" data-act="sheetBg"><div class="sheet">'+html+'</div></div>';
+}
+function closeSheet(){document.getElementById('sheetRoot').innerHTML='';}
+function sheetHead(t){
+  return '<div class="row"><h3 class="sp">'+esc(t)+'</h3>'+
+    '<button class="btn ghost sm" data-act="sheetClose">✕</button></div>';
+}
+
+/* ---------- estado ---------- */
+function defaultState(kind){
+  if(kind==='rifa')return {v:1,kind:'rifa',
+    config:{premio:'',precio:0,cantidad:100,fechaSorteo:'',base:'Loteria Nacional'},
+    numeros:{},ganador:null};
+  return {v:1,kind:'tanda',
+    config:{monto:0,periodo:'semanal',inicio:''},
+    participantes:[],pagos:{},entregas:{}};
+}
+function normalize(st,kind){
+  var d=defaultState(kind);
+  if(!st||typeof st!=='object')return d;
+  var out=Object.assign({},d,st);out.kind=kind;out.v=1;
+  out.config=Object.assign({},d.config,st.config||{});
+  if(kind==='tanda'){
+    if(!Array.isArray(out.participantes))out.participantes=[];
+    if(!out.pagos||typeof out.pagos!=='object')out.pagos={};
+    if(!out.entregas||typeof out.entregas!=='object')out.entregas={};
+  }else{
+    if(!out.numeros||typeof out.numeros!=='object')out.numeros={};
+    if(!('ganador' in out))out.ganador=null;
+  }
+  return out;
+}
+
+var MT={id:null,pin:'',name:'',kind:'',consulta:true,suspended:false,paidUntil:null,
+        updatedAt:null,blocked:false,notFound:false};
+var S=defaultState('tanda');
+window.MT=MT;
+
+function misGrupos(){
+  try{return JSON.parse(localStorage.getItem('mt_mis_grupos')||'[]');}catch(e){return [];}
+}
+function rememberGroup(id,name,kind){
+  var list=misGrupos().filter(function(g){return g.id!==id;});
+  list.unshift({id:id,name:name||'Grupo',kind:kind||'tanda'});
+  try{localStorage.setItem('mt_mis_grupos',JSON.stringify(list.slice(0,20)));}catch(e){}
+}
+function cacheSave(){
+  if(!MT.id)return;
+  try{localStorage.setItem('mt_cache_'+MT.id,JSON.stringify(S));}catch(e){}
+}
+function cacheLoad(){
+  try{var r=localStorage.getItem('mt_cache_'+MT.id);return r?JSON.parse(r):null;}catch(e){return null;}
+}
+
+var saveT=null,lastWarn=0;
+function save(){
+  cacheSave();
+  if(!MT.id||MT.blocked||MT.consulta||!MT.pin)return;
+  clearTimeout(saveT);
+  saveT=setTimeout(async function(){
+    var ok=await rpc('mt_save_state',{p_id:MT.id,p_pin:MT.pin,p_state:S});
+    if(ok===true){MT.updatedAt=new Date().toISOString();}
+    else if(ok===false&&Date.now()-lastWarn>30000){
+      lastWarn=Date.now();
+      toast('Aviso: no se pudo guardar en la nube. Tus datos siguen en este dispositivo.');
+    }
+  },1000);
+}
+
+function computeConsulta(){
+  if(!MT.pin)return true;
+  try{if(localStorage.getItem('mt_lock_'+MT.id)==='1')return true;}catch(e){}
+  return false;
+}
+function applyMode(){
+  MT.consulta=computeConsulta();
+  document.body.classList.toggle('consulta',MT.consulta);
+}
+
+/* ================= MODO TANDA: lógica ================= */
+function porTurno(){
+  return S.participantes.slice().sort(function(a,b){return (a.turno||0)-(b.turno||0);});
+}
+function receptorDe(ronda){
+  return S.participantes.find(function(p){return p.turno===ronda;})||null;
+}
+function fechaRonda(k){
+  if(!S.config.inicio)return null;
+  var parts=S.config.inicio.split('-').map(Number);
+  if(parts.length!==3||!parts[0])return null;
+  var d=new Date(parts[0],parts[1]-1,parts[2]);
+  var n=k-1;
+  if(S.config.periodo==='semanal')d.setDate(d.getDate()+7*n);
+  else if(S.config.periodo==='quincenal')d.setDate(d.getDate()+14*n); /* quincena = 14 días */
+  else if(S.config.periodo==='mensual')d.setMonth(d.getMonth()+n);
+  return d;
+}
+function fmtFecha(d){
+  if(!d)return '—';
+  try{return d.toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'});}
+  catch(e){return d.toISOString().slice(0,10);}
+}
+function rondaCompleta(k){
+  var pg=S.pagos[String(k)]||{};
+  return S.participantes.length>0&&S.participantes.every(function(p){return pg[p.id];});
+}
+function resumenTanda(){
+  var n=S.participantes.length,monto=Number(S.config.monto)||0;
+  var total=0;
+  Object.keys(S.pagos).forEach(function(k){
+    var pg=S.pagos[k]||{};
+    Object.keys(pg).forEach(function(pid){if(pg[pid])total+=monto;});
+  });
+  var actual=null;
+  for(var k=1;k<=n;k++){if(!S.entregas[String(k)]){actual=k;break;}}
+  var atrasados=[];
+  if(actual!==null){
+    S.participantes.forEach(function(p){
+      for(var r=1;r<actual;r++){
+        if(!(S.pagos[String(r)]||{})[p.id]){atrasados.push(p);break;}
+      }
+    });
+  }
+  var prox=null;
+  if(actual!==null){
+    var rec=receptorDe(actual);
+    if(rec)prox={ronda:actual,nombre:rec.nombre,turno:rec.turno,fecha:fechaRonda(actual)};
+  }
+  return {n:n,monto:monto,totalJuntado:total,actual:actual,atrasados:atrasados,proxima:prox,
+          terminada:n>0&&actual===null};
+}
+window.MT_resumenTanda=resumenTanda;
+window.MT_fechaRonda=fechaRonda;
+
+function renumerar(){
+  var list=porTurno();
+  list.forEach(function(p,i){p.turno=i+1;});
+}
+function addParticipante(nombre,tel){
+  if(MT.consulta)return false;
+  nombre=(nombre||'').trim();if(!nombre)return false;
+  S.participantes.push({id:uid(),nombre:nombre,tel:(tel||'').trim(),turno:S.participantes.length+1});
+  renumerar();save();render();return true;
+}
+function removeParticipante(pid){
+  if(MT.consulta)return false;
+  S.participantes=S.participantes.filter(function(p){return p.id!==pid;});
+  renumerar();save();render();return true;
+}
+function sortearTurnos(){
+  if(MT.consulta)return false;
+  var turnos=S.participantes.map(function(p){return p.turno;});
+  for(var i=turnos.length-1;i>0;i--){
+    var j=Math.floor(Math.random()*(i+1));
+    var t=turnos[i];turnos[i]=turnos[j];turnos[j]=t;
+  }
+  S.participantes.forEach(function(p,i){p.turno=turnos[i];});
+  renumerar();save();render();return true;
+}
+function togglePago(ronda,pid){
+  if(MT.consulta)return false;
+  var k=String(ronda);
+  if(!S.pagos[k])S.pagos[k]={};
+  if(S.pagos[k][pid])delete S.pagos[k][pid];else S.pagos[k][pid]=true;
+  save();render();return true;
+}
+function toggleEntrega(ronda){
+  if(MT.consulta)return false;
+  var k=String(ronda);
+  if(S.entregas[k])delete S.entregas[k];else S.entregas[k]=true;
+  save();render();return true;
+}
+function textoResumenTanda(){
+  var r=resumenTanda();
+  var lines=['🪙 *'+(MT.name||'Tanda')+'*'];
+  lines.push('Aportación: '+money(r.monto)+' ('+S.config.periodo+')');
+  lines.push('Total juntado: '+money(r.totalJuntado));
+  if(r.terminada){lines.push('✅ Tanda terminada. ¡Gracias a todos!');}
+  else if(r.actual!==null){
+    var rec=receptorDe(r.actual);
+    lines.push('📍 Ronda actual: '+r.actual+' de '+r.n);
+    if(rec)lines.push('🎉 Recibe: '+rec.nombre+' — '+fmtFecha(fechaRonda(r.actual)));
+    var pg=S.pagos[String(r.actual)]||{};
+    var faltan=S.participantes.filter(function(p){return !pg[p.id];});
+    if(faltan.length)lines.push('⏳ Faltan por pagar esta ronda: '+faltan.map(function(p){return p.nombre;}).join(', '));
+    else lines.push('✅ Todos pagaron esta ronda');
+    if(r.atrasados.length)lines.push('⚠️ Atrasados de rondas anteriores: '+r.atrasados.map(function(p){return p.nombre;}).join(', '));
+  }
+  return lines.join('\n');
+}
+window.MT_textoResumenTanda=textoResumenTanda;
+
+/* ================= MODO RIFA: lógica ================= */
+function padNum(n){
+  var cant=Number(S.config.cantidad)||100;
+  var w=String(Math.max(cant-1,0)).length;
+  return String(n).padStart(w,'0');
+}
+function resumenRifa(){
+  var cant=Number(S.config.cantidad)||100,precio=Number(S.config.precio)||0;
+  var pagados=0,apartados=0;
+  Object.keys(S.numeros).forEach(function(k){
+    var num=Number(k);if(num<0||num>=cant)return;
+    var e=S.numeros[k];
+    if(e&&e.estado==='pagado')pagados++;
+    else if(e&&e.estado==='apartado')apartados++;
+  });
+  return {cantidad:cant,precio:precio,pagados:pagados,apartados:apartados,
+          libres:cant-pagados-apartados,recaudado:pagados*precio};
+}
+window.MT_resumenRifa=resumenRifa;
+function setNumero(n,datos){
+  if(MT.consulta)return false;
+  S.numeros[String(n)]={nombre:(datos.nombre||'').trim(),tel:(datos.tel||'').trim(),
+    estado:datos.estado==='pagado'?'pagado':'apartado'};
+  save();render();return true;
+}
+function clearNumero(n){
+  if(MT.consulta)return false;
+  delete S.numeros[String(n)];
+  save();render();return true;
+}
+function numerosPagados(){
+  var r=resumenRifa(),out=[];
+  Object.keys(S.numeros).forEach(function(k){
+    var num=Number(k);
+    if(num>=0&&num<r.cantidad&&S.numeros[k]&&S.numeros[k].estado==='pagado')out.push(num);
+  });
+  return out.sort(function(a,b){return a-b;});
+}
+/* El sorteo en la app se hace SOLO entre números PAGADOS (los apartados no
+   participan hasta liquidar). El ganador por Lotería Nacional se registra
+   con registrarGanador y puede ser cualquier número vendido o apartado. */
+function sortearAhora(){
+  if(MT.consulta)return false;
+  var pool=numerosPagados();
+  if(!pool.length){toast('Todavía no hay números pagados para sortear');return false;}
+  var n=pool[Math.floor(Math.random()*pool.length)];
+  var e=S.numeros[String(n)]||{};
+  S.ganador={numero:n,nombre:e.nombre||'',via:'Sorteo en la app',
+    fecha:new Date().toISOString().slice(0,10)};
+  save();render();return true;
+}
+function registrarGanador(n){
+  if(MT.consulta)return false;
+  n=Number(n);
+  var r=resumenRifa();
+  if(isNaN(n)||n<0||n>=r.cantidad){toast('Ese número no existe en esta rifa');return false;}
+  var e=S.numeros[String(n)];
+  S.ganador={numero:n,nombre:e?e.nombre:'',via:S.config.base||'Loteria Nacional',
+    fecha:new Date().toISOString().slice(0,10)};
+  save();render();return true;
+}
+function quitarGanador(){
+  if(MT.consulta)return false;
+  S.ganador=null;save();render();return true;
+}
+function textoDisponiblesRifa(){
+  var r=resumenRifa();
+  var libres=[];
+  for(var i=0;i<r.cantidad;i++){if(!S.numeros[String(i)])libres.push(padNum(i));}
+  var lines=['🎟️ *Rifa: '+(S.config.premio||MT.name||'Rifa')+'*'];
+  lines.push('💰 '+money(r.precio)+' el número');
+  if(S.config.fechaSorteo)lines.push('📅 Sorteo: '+S.config.fechaSorteo+' ('+(S.config.base||'Loteria Nacional')+')');
+  lines.push('🏆 Premio: '+(S.config.premio||'—'));
+  lines.push('Números disponibles ('+libres.length+'):');
+  lines.push(libres.join(', '));
+  return lines.join('\n');
+}
+window.MT_textoDisponiblesRifa=textoDisponiblesRifa;
+
+/* ================= Vistas ================= */
+function topBar(sub){
+  var lockBtn=MT.consulta
+    ? '<button class="ib" data-act="lockBtn" title="Desbloquear con PIN">🔓</button>'
+    : '<button class="ib" data-act="lockBtn" title="Bloquear (modo consulta)">🔒</button>';
+  return '<div class="top"><div class="row"><h1>'+esc(MT.name||'MiTanda')+
+    '<small>'+esc(sub||'')+'</small></h1>'+lockBtn+
+    '<button class="ib" data-act="copyLink" title="Copiar enlace del grupo">🔗</button></div></div>';
+}
+function render(){
+  if(MT.blocked||MT.notFound)return;
+  if(!MT.id)return;
+  applyMode();
+  if(MT.kind==='rifa')renderRifa();else renderTanda();
+}
+
+function renderTanda(){
+  var org=!MT.consulta;
+  var r=resumenTanda();
+  var cfg=S.config;
+  var h=topBar('🪙 Tanda · '+(org?'Organizador':'Solo consulta'));
+  h+='<main>';
+  /* Resumen */
+  h+='<div class="card"><div class="stat">'+
+    '<div><span class="big">'+money(r.totalJuntado)+'</span><small>Total juntado</small></div>'+
+    '<div><span class="big">'+(r.actual!==null?('Ronda '+r.actual+' de '+r.n):'—')+'</span><small>Ronda actual</small></div>'+
+    '<div><span class="big">'+r.n+'</span><small>Participantes</small></div></div>';
+  if(r.terminada)h+='<p style="margin:10px 0 0"><span class="tag g">✅ Tanda terminada</span></p>';
+  else if(r.proxima)h+='<p class="mut" style="margin:10px 0 0">🎉 Próxima entrega: <b>'+esc(r.proxima.nombre)+
+    '</b> · '+fmtFecha(r.proxima.fecha)+'</p>';
+  if(r.atrasados.length)h+='<p class="mut" style="margin:6px 0 0">⚠️ Atrasados: <b>'+
+    r.atrasados.map(function(p){return esc(p.nombre);}).join(', ')+'</b></p>';
+  else if(r.n)h+='<p class="mut" style="margin:6px 0 0">✅ Nadie va atrasado</p>';
+  h+='<button class="btn sec sm" style="margin-top:10px" data-act="waResumen">📋 Copiar resumen p/ WhatsApp</button></div>';
+
+  /* Configuración */
+  if(org){
+    h+='<div class="card"><h2 class="sec">Configuración</h2>'+
+      '<label class="f">Aportación por ronda ($)</label><input class="in" id="cfgMonto" type="number" min="0" inputmode="numeric" value="'+(cfg.monto||'')+'">'+
+      '<div class="two"><div><label class="f">Periodo</label><select class="in" id="cfgPeriodo">'+
+      ['semanal','quincenal','mensual'].map(function(p){
+        return '<option value="'+p+'"'+(cfg.periodo===p?' selected':'')+'>'+p+'</option>';}).join('')+
+      '</select></div>'+
+      '<div><label class="f">Fecha de inicio</label><input class="in" id="cfgInicio" type="date" value="'+esc(cfg.inicio||'')+'"></div></div>'+
+      '<button class="btn sm" style="margin-top:12px" data-act="cfgSave">Guardar configuración</button></div>';
+  }else{
+    h+='<div class="card"><p class="mut" style="margin:0">Aportación: <b>'+money(cfg.monto)+'</b> · '+
+      esc(cfg.periodo)+' · Inicio: '+fmtFecha(fechaRonda(1))+'</p></div>';
+  }
+
+  /* Participantes */
+  h+='<h2 class="sec">Participantes ('+r.n+')</h2><div class="plist">';
+  if(!r.n)h+='<div class="card empty">Todavía no hay participantes.'+(org?' Agrega el primero abajo.':'')+'</div>';
+  porTurno().forEach(function(p){
+    h+='<div class="prow"><span class="turno">'+p.turno+'</span><div class="sp"><b>'+esc(p.nombre)+'</b>'+
+      (org&&p.tel?'<div class="mut">📱 '+esc(p.tel)+'</div>':'')+'</div>'+
+      (org?'<button class="btn ghost sm" data-act="pDel" data-id="'+p.id+'">Quitar</button>':'')+'</div>';
+  });
+  h+='</div>';
+  if(org){
+    h+='<div class="card"><h2 class="sec">Agregar participante</h2>'+
+      '<label class="f">Nombre</label><input class="in" id="pNombre" type="text" maxlength="60" placeholder="Ej. María">'+
+      '<label class="f">Teléfono (opcional, solo lo ves tú)</label><input class="in" id="pTel" type="tel" maxlength="25" placeholder="81 0000 0000">'+
+      '<div class="row" style="margin-top:12px"><button class="btn sm" data-act="pAdd">+ Agregar</button>'+
+      (r.n>1?'<button class="btn sec sm" data-act="sortear">🎲 Sortear turnos</button>':'')+'</div></div>';
+  }
+
+  /* Rondas */
+  h+='<h2 class="sec">Rondas</h2>';
+  if(!r.n)h+='<div class="card empty">Las rondas aparecen cuando haya participantes.</div>';
+  for(var k=1;k<=r.n;k++)(function(k){
+    var rec=receptorDe(k);
+    var pg=S.pagos[String(k)]||{};
+    var pagados=S.participantes.filter(function(p){return pg[p.id];}).length;
+    var juntado=pagados*r.monto,meta=r.n*r.monto;
+    var entregada=!!S.entregas[String(k)];
+    var esActual=r.actual===k;
+    h+='<div class="card'+(esActual?' ronda-actual':'')+'"><div class="row"><b class="sp">Ronda '+k+' de '+r.n+'</b>'+
+      (esActual?'<span class="tag">Ronda actual</span>':'')+
+      (entregada?'<span class="tag g">Entregada</span>':'')+'</div>'+
+      '<p class="mut" style="margin:4px 0">📅 '+fmtFecha(fechaRonda(k))+' · 🎉 Recibe: <b>'+esc(rec?rec.nombre:'—')+'</b></p>'+
+      '<div class="plist" style="margin:8px 0">';
+    porTurno().forEach(function(p){
+      var pago=!!pg[p.id];
+      h+='<div class="row" style="gap:10px"><span class="turno" style="width:26px;height:26px;font-size:12px">'+p.turno+'</span>'+
+        '<span class="sp">'+esc(p.nombre)+'</span>'+
+        (org
+          ? '<input type="checkbox" class="chk" data-pago="'+k+'" data-id="'+p.id+'"'+(pago?' checked':'')+'>'
+          : '<span class="paidchip '+(pago?'si':'no')+'">'+(pago?'✓ Pagó':'Pendiente')+'</span>')+
+        '</div>';
+    });
+    h+='</div><div class="row"><span class="sp mut">Juntado: <b>'+money(juntado)+'</b> de '+money(meta)+'</span>'+
+      (org?'<button class="btn '+(entregada?'ghost':'')+' sm" data-act="entrega" data-ronda="'+k+'">'+
+        (entregada?'Deshacer entrega':'Marcar entrega hecha')+'</button>':'')+
+      '</div></div>';
+  })(k);
+  h+='</main>';
+  document.getElementById('app').innerHTML=h;
+}
+
+function renderRifa(){
+  var org=!MT.consulta;
+  var r=resumenRifa();
+  var cfg=S.config;
+  var h=topBar('🎟️ Rifa · '+(org?'Organizador':'Solo consulta'));
+  h+='<main>';
+  h+='<div class="card"><div class="stat">'+
+    '<div><span class="big">'+r.pagados+'</span><small>Pagados</small></div>'+
+    '<div><span class="big">'+r.apartados+'</span><small>Apartados</small></div>'+
+    '<div><span class="big">'+r.libres+'</span><small>Libres</small></div>'+
+    '<div><span class="big">'+money(r.recaudado)+'</span><small>Recaudado</small></div></div>'+
+    '<p class="mut" style="margin:10px 0 0">🏆 Premio: <b>'+esc(cfg.premio||'—')+'</b> · 💰 '+money(cfg.precio)+
+    ' el número'+(cfg.fechaSorteo?' · 📅 '+esc(cfg.fechaSorteo):'')+'</p>'+
+    '<button class="btn sec sm" style="margin-top:10px" data-act="waDisponibles">📋 Copiar disponibles p/ WhatsApp</button></div>';
+
+  if(S.ganador){
+    var gw=S.ganador;
+    h+='<div class="winner">🏆 ¡TENEMOS GANADOR!<div class="wnum">'+padNum(gw.numero)+'</div>'+
+      '<div style="font-size:18px;font-weight:700">'+esc(gw.nombre||'—')+'</div>'+
+      '<div class="mut" style="color:#92600a">'+esc(gw.via||'')+(gw.fecha?' · '+esc(gw.fecha):'')+'</div>'+
+      (org?'<button class="btn ghost sm" style="margin-top:8px" data-act="ganadorQuitar">Quitar ganador</button>':'')+'</div>';
+  }else if(org){
+    h+='<div class="card"><h2 class="sec">Ganador</h2>'+
+      '<label class="f">Número ganador (según '+(esc(cfg.base||'Loteria Nacional'))+')</label>'+
+      '<div class="row"><input class="in" id="ganNum" type="number" min="0" inputmode="numeric" placeholder="Ej. 07" style="flex:1">'+
+      '<button class="btn sm" data-act="ganadorManual">Registrar</button></div>'+
+      '<button class="btn sec sm" style="margin-top:10px" data-act="sortearAhora">🎲 Sortear ahora (solo números pagados)</button></div>';
+  }
+
+  if(org){
+    h+='<div class="card"><h2 class="sec">Configuración</h2>'+
+      '<label class="f">Premio</label><input class="in" id="cfgPremio" type="text" maxlength="80" value="'+esc(cfg.premio||'')+'" placeholder="Ej. Pantalla 55&quot;">'+
+      '<div class="two"><div><label class="f">Precio por número ($)</label><input class="in" id="cfgPrecio" type="number" min="0" inputmode="numeric" value="'+(cfg.precio||'')+'"></div>'+
+      '<div><label class="f">Cantidad de números</label><input class="in" id="cfgCantidad" type="number" min="1" max="1000" inputmode="numeric" value="'+(cfg.cantidad||100)+'"></div></div>'+
+      '<div class="two"><div><label class="f">Fecha del sorteo</label><input class="in" id="cfgFecha" type="date" value="'+esc(cfg.fechaSorteo||'')+'"></div>'+
+      '<div><label class="f">Base del sorteo</label><select class="in" id="cfgBase">'+
+      ['Loteria Nacional','Sorteo en la app'].map(function(b){
+        return '<option value="'+b+'"'+(cfg.base===b?' selected':'')+'>'+b+'</option>';}).join('')+
+      '</select></div></div>'+
+      '<button class="btn sm" style="margin-top:12px" data-act="cfgSaveRifa">Guardar configuración</button></div>';
+  }
+
+  h+='<h2 class="sec">Números</h2><div class="grid">';
+  for(var i=0;i<r.cantidad;i++)(function(i){
+    var e=S.numeros[String(i)];
+    var cls='num'+(e?(e.estado==='pagado'?' pagado':' apartado'):'');
+    if(S.ganador&&S.ganador.numero===i)cls+=' ganador';
+    var first=e&&e.nombre?e.nombre.trim().split(/\s+/)[0]:'';
+    h+='<button class="'+cls+'" data-act="numTap" data-n="'+i+'"><b>'+padNum(i)+'</b>'+
+      (e?'<small>'+esc(first||(e.estado==='pagado'?'Pagado':'Apartado'))+'</small>':'<small>Libre</small>')+
+      '</button>';
+  })(i);
+  h+='</div><p class="mut" style="margin-top:10px">Toca un número para '+(org?'asignarlo o editarlo':'ver quién lo tiene')+'.</p></main>';
+  document.getElementById('app').innerHTML=h;
+}
+
+/* ---------- hojas ---------- */
+function numSheet(n){
+  var e=S.numeros[String(n)];
+  if(MT.consulta){
+    openSheet(sheetHead('Número '+padNum(n))+
+      (e?'<p style="font-size:16px">Lo tiene: <b>'+esc(e.nombre||'—')+'</b></p>'+
+         '<p class="mut">Estado: '+(e.estado==='pagado'?'✅ Pagado':'🟠 Apartado')+'</p>'
+        :'<p style="font-size:16px">Este número está <b>libre</b>.</p>'+
+         '<p class="mut">Si lo quieres, escribe al organizador.</p>'));
+    return;
+  }
+  openSheet(sheetHead('Número '+padNum(n))+
+    '<label class="f">Nombre del comprador</label><input class="in" id="numNombre" type="text" maxlength="60" value="'+esc(e?e.nombre:'')+'">'+
+    '<label class="f">Teléfono (solo lo ves tú)</label><input class="in" id="numTel" type="tel" maxlength="25" value="'+esc(e?e.tel:'')+'">'+
+    '<label class="f">Estado</label><select class="in" id="numEstado">'+
+    '<option value="apartado"'+(e&&e.estado==='apartado'?' selected':'')+'>Apartado</option>'+
+    '<option value="pagado"'+(e&&e.estado==='pagado'?' selected':'')+'>Pagado</option></select>'+
+    '<div class="row" style="margin-top:14px"><button class="btn sp" data-act="numSave" data-n="'+n+'">Guardar</button>'+
+    (e?'<button class="btn danger" data-act="numFree" data-n="'+n+'">Liberar</button>':'')+'</div>');
+}
+function unlockSheet(){
+  openSheet(sheetHead('Desbloquear organizador')+
+    '<p class="mut">Escribe el PIN de este grupo para administrarlo desde este dispositivo.</p>'+
+    '<label class="f">PIN (4 a 6 números)</label><input class="in" id="unlockPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••">'+
+    '<div id="unlockErr" class="mut" style="display:none;color:var(--bad);margin-top:6px"></div>'+
+    '<button class="btn blk" style="margin-top:12px;width:100%" data-act="unlockGo">Desbloquear</button>');
+}
+async function unlockGo(){
+  var v=(document.getElementById('unlockPin').value||'').trim();
+  var err=document.getElementById('unlockErr');
+  function fail(m){if(err){err.textContent=m;err.style.display='block';}}
+  if(!/^\d{4,6}$/.test(v)){fail('El PIN debe tener de 4 a 6 números.');return;}
+  if(MT.pin&&v===MT.pin){
+    try{localStorage.removeItem('mt_lock_'+MT.id);}catch(e){}
+    closeSheet();applyMode();render();toast('Modo organizador activado');return;
+  }
+  var ok=await rpc('mt_check_pin',{p_id:MT.id,p_pin:v});
+  if(ok===true){
+    MT.pin=v;
+    try{localStorage.setItem('mt_pin_'+MT.id,v);localStorage.removeItem('mt_lock_'+MT.id);}catch(e){}
+    closeSheet();applyMode();render();toast('Modo organizador activado');
+  }else if(ok===false){fail('Ese PIN no es el de este grupo.');}
+  else{fail('Sin conexión para verificar el PIN.');}
+}
+
+/* ---------- pantallas especiales ---------- */
+function renderSuspended(){
+  MT.blocked=true;
+  document.getElementById('app').innerHTML=
+    '<div class="top"><h1>MiTanda<small>Tandas y rifas</small></h1></div>'+
+    '<main><div class="card"><h2 class="sec" style="margin-top:0">Grupo suspendido</h2>'+
+    '<p class="mut">Este grupo está suspendido. Contacta a XG Digital.</p>'+
+    '<button class="btn blk" style="margin-top:12px;width:100%" onclick="location.href=location.pathname">Ir al inicio</button>'+
+    '</div></main>';
+}
+function renderNotFound(){
+  MT.notFound=true;
+  document.getElementById('app').innerHTML=
+    '<div class="top"><h1>MiTanda<small>Tandas y rifas</small></h1></div>'+
+    '<main><div class="card"><h2 class="sec" style="margin-top:0">Grupo no encontrado</h2>'+
+    '<p class="mut">Este enlace no corresponde a ningún grupo. Revisa que el enlace esté completo o crea un grupo nuevo.</p>'+
+    '<button class="btn blk" style="margin-top:12px;width:100%" onclick="location.href=location.pathname">Ir al inicio</button>'+
+    '</div></main>';
+}
+
+/* ---------- puerta de acceso ---------- */
+var gateKind='tanda';
+function renderGate(){
+  var list=misGrupos();
+  var mine=list.length?('<h2 class="sec">Mis grupos en este dispositivo</h2>'+list.map(function(g){
+    return '<button class="card" style="text-align:left;width:100%;margin-bottom:8px;cursor:pointer" onclick="location.href=\'?grupo='+g.id+'\'"><b>'+
+      (g.kind==='rifa'?'🎟️ ':'🪙 ')+esc(g.name)+'</b><br><small style="color:var(--muted)">Toca para abrir</small></button>';
+  }).join('')):'';
+  document.getElementById('app').innerHTML=
+    '<div class="top"><h1>MiTanda<small>Tandas y rifas · crea tu grupo o abre uno con su enlace</small></h1></div>'+
+    '<main>'+
+    '<div id="gateErr" class="card err" style="display:none;margin-bottom:12px"></div>'+
+    '<div class="card"><h2 class="sec">Crear un grupo nuevo</h2>'+
+    '<div class="kindpick"><button type="button" id="kindTanda" class="on">🪙 Tanda<small>Ahorro en grupo, por turnos</small></button>'+
+    '<button type="button" id="kindRifa">🎟️ Rifa<small>Números y sorteo</small></button></div>'+
+    '<label class="f">Nombre del grupo</label><input class="in" id="gName" type="text" maxlength="80" placeholder="Ej. Tanda de la oficina">'+
+    '<label class="f">PIN de organizador (4 a 6 números)</label><input class="in" id="gPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••">'+
+    '<label class="f">Repite el PIN</label><input class="in" id="gPin2" type="password" inputmode="numeric" autocomplete="off" placeholder="••••">'+
+    '<button class="btn blk" id="gCreate" style="margin-top:12px;width:100%">Crear grupo</button>'+
+    '<p class="mut" style="margin-top:8px">Con ese PIN podrás administrar. Quien abra el enlace sin el PIN solo podrá consultar.</p></div>'+
+    '<div class="card"><h2 class="sec">Abrir un grupo</h2>'+
+    '<label class="f">Pega el enlace o el código del grupo</label><input class="in" id="gCode" type="text" placeholder="https://…?grupo=…">'+
+    '<button class="btn sec blk" id="gOpen" style="margin-top:12px;width:100%">Abrir grupo</button></div>'+
+    mine+'</main>';
+  function pick(k){
+    gateKind=k;
+    document.getElementById('kindTanda').classList.toggle('on',k==='tanda');
+    document.getElementById('kindRifa').classList.toggle('on',k==='rifa');
+    document.getElementById('gName').placeholder=k==='rifa'?'Ej. Rifa de una pantalla':'Ej. Tanda de la oficina';
+  }
+  document.getElementById('kindTanda').addEventListener('click',function(){pick('tanda');});
+  document.getElementById('kindRifa').addEventListener('click',function(){pick('rifa');});
+  document.getElementById('gCreate').addEventListener('click',gateCreate);
+  document.getElementById('gOpen').addEventListener('click',function(){
+    var v=document.getElementById('gCode').value||'';
+    var m=v.match(UUIDRE);
+    if(!m){gateErr('Ese enlace o código no se ve válido.');return;}
+    location.href='?grupo='+m[0];
+  });
+}
+function gateErr(msg){
+  var e=document.getElementById('gateErr');
+  if(e){e.textContent=msg;e.style.display='block';}
+}
+async function gateCreate(){
+  var name=(document.getElementById('gName').value||'').trim();
+  var pin=(document.getElementById('gPin').value||'').trim();
+  var pin2=(document.getElementById('gPin2').value||'').trim();
+  if(!name){gateErr('Ponle un nombre al grupo.');return;}
+  if(!/^\d{4,6}$/.test(pin)){gateErr('El PIN debe tener de 4 a 6 números.');return;}
+  if(pin!==pin2){gateErr('Los dos PIN no coinciden.');return;}
+  var btn=document.getElementById('gCreate');
+  btn.disabled=true;btn.textContent='Creando…';
+  var id=await rpc('mt_create_group',{p_name:name,p_kind:gateKind,p_pin:pin});
+  if(!id||typeof id!=='string'){
+    btn.disabled=false;btn.textContent='Crear grupo';
+    gateErr('No se pudo crear el grupo. Revisa tu conexión e inténtalo de nuevo.');
+    return;
+  }
+  try{localStorage.setItem('mt_pin_'+id,pin);}catch(e){}
+  var st=defaultState(gateKind);
+  var ok=await rpc('mt_save_state',{p_id:id,p_pin:pin,p_state:st});
+  rememberGroup(id,name,gateKind);
+  if(ok!==true){
+    btn.disabled=false;btn.textContent='Crear grupo';
+    gateErr('El grupo se creó pero no se pudo guardar el estado inicial. Ábrelo con su enlace y captura tus datos.');
+  }
+  location.href='?grupo='+id;
+}
+
+/* ---------- arranque y sincronía ---------- */
+async function bootGroup(){
+  try{MT.pin=localStorage.getItem('mt_pin_'+MT.id)||'';}catch(e){}
+  var data=await rpc('mt_get_group',{p_id:MT.id});
+  if(data===undefined){ /* sin conexión: copia local */
+    var cache=cacheLoad();
+    if(cache){
+      MT.kind=cache.kind||'tanda';S=normalize(cache,MT.kind);
+      applyMode();render();
+      toast('Sin conexión: mostrando la copia de este dispositivo.');
+    }else{
+      document.getElementById('app').innerHTML=
+        '<div class="top"><h1>MiTanda<small>Tandas y rifas</small></h1></div>'+
+        '<main><div class="card"><h2 class="sec" style="margin-top:0">Sin conexión</h2>'+
+        '<p class="mut">No se pudo cargar el grupo y este dispositivo no tiene una copia. Revisa tu internet y recarga.</p></div></main>';
+    }
+    return;
+  }
+  if(!data){renderNotFound();return;}
+  MT.name=data.name||'';MT.kind=data.kind||'tanda';
+  MT.suspended=data.suspended===true;MT.paidUntil=data.paid_until||null;
+  MT.updatedAt=data.updated_at||null;
+  rememberGroup(MT.id,MT.name,MT.kind);
+  if(MT.suspended){renderSuspended();return;}
+  S=normalize(data.state,MT.kind);
+  cacheSave();
+  applyMode();
+  render();
+  startSync();
+}
+function startSync(){
+  setInterval(async function(){
+    if(MT.blocked||MT.notFound)return;
+    if(!MT.consulta)return; /* solo el modo consulta se refresca */
+    var data=await rpc('mt_get_group',{p_id:MT.id});
+    if(!data)return;
+    if(data.suspended===true){renderSuspended();return;}
+    if(!data.updated_at||data.updated_at===MT.updatedAt)return;
+    MT.updatedAt=data.updated_at;
+    S=normalize(data.state,MT.kind);
+    cacheSave();render();
+  },30000);
+}
+
+/* ---------- despachador de acciones ---------- */
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest('[data-act]');
+  if(!el)return;
+  var act=el.dataset.act;
+  if(act==='sheetBg'){if(ev.target===el)closeSheet();return;}
+  switch(act){
+    case 'sheetClose': closeSheet(); break;
+    case 'copyLink': copyText(location.href,'Enlace copiado'); break;
+    case 'lockBtn':
+      if(MT.consulta){unlockSheet();}
+      else{
+        try{localStorage.setItem('mt_lock_'+MT.id,'1');}catch(e){}
+        applyMode();render();toast('Modo consulta activado en este dispositivo');
+      }
+      break;
+    case 'unlockGo': unlockGo(); break;
+    case 'cfgSave': {
+      S.config.monto=Math.max(0,Number(document.getElementById('cfgMonto').value)||0);
+      S.config.periodo=document.getElementById('cfgPeriodo').value;
+      S.config.inicio=document.getElementById('cfgInicio').value||'';
+      save();render();toast('Configuración guardada'); break; }
+    case 'cfgSaveRifa': {
+      S.config.premio=document.getElementById('cfgPremio').value.trim();
+      S.config.precio=Math.max(0,Number(document.getElementById('cfgPrecio').value)||0);
+      S.config.cantidad=Math.min(1000,Math.max(1,Number(document.getElementById('cfgCantidad').value)||100));
+      S.config.fechaSorteo=document.getElementById('cfgFecha').value||'';
+      S.config.base=document.getElementById('cfgBase').value;
+      save();render();toast('Configuración guardada'); break; }
+    case 'pAdd': {
+      var n=document.getElementById('pNombre'),t=document.getElementById('pTel');
+      if(!addParticipante(n.value,t.value))toast('Escribe el nombre del participante');
+      break; }
+    case 'pDel':
+      if(confirm('¿Quitar a este participante? Sus pagos registrados se conservan en el historial de rondas.'))
+        removeParticipante(el.dataset.id);
+      break;
+    case 'sortear':
+      if(confirm('¿Sortear los turnos entre todos los participantes?'))
+        { if(sortearTurnos())toast('Turnos sorteados'); }
+      break;
+    case 'entrega': toggleEntrega(Number(el.dataset.ronda)); break;
+    case 'waResumen': copyText(textoResumenTanda(),'Resumen copiado'); break;
+    case 'waDisponibles': copyText(textoDisponiblesRifa(),'Disponibles copiados'); break;
+    case 'numTap': numSheet(Number(el.dataset.n)); break;
+    case 'numSave': {
+      var ok=setNumero(Number(el.dataset.n),{
+        nombre:document.getElementById('numNombre').value,
+        tel:document.getElementById('numTel').value,
+        estado:document.getElementById('numEstado').value});
+      if(ok)closeSheet(); break; }
+    case 'numFree':
+      if(confirm('¿Liberar este número?')){ if(clearNumero(Number(el.dataset.n)))closeSheet(); }
+      break;
+    case 'ganadorManual': {
+      var v=document.getElementById('ganNum').value;
+      if(v===''||v===null){toast('Escribe el número ganador');break;}
+      registrarGanador(Number(v)); break; }
+    case 'ganadorQuitar':
+      if(confirm('¿Quitar el ganador registrado?'))quitarGanador();
+      break;
+    case 'sortearAhora':
+      if(confirm('¿Sortear ahora entre los números PAGADOS?'))
+        { if(sortearAhora())toast('¡Ya hay ganador!'); }
+      break;
+  }
+});
+document.addEventListener('change',function(ev){
+  var el=ev.target.closest('[data-pago]');
+  if(!el)return;
+  togglePago(Number(el.dataset.pago),el.dataset.id);
+});
+
+/* ---------- entrada ---------- */
+(function(){
+  var p=new URLSearchParams(location.search).get('grupo');
+  if(!p||!UUIDRE.test(p)){renderGate();return;}
+  MT.id=p.match(UUIDRE)[0];
+  bootGroup();
+})();
+</script>
+</body>
+</html>
