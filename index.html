@@ -178,6 +178,7 @@ function normalize(st,kind){
       if(!Array.isArray(p.turnos)||!p.turnos.length)p.turnos=[Number(p.turno)||0];
       p.turnos=p.turnos.map(function(n){return Number(n)||0;});
       delete p.turno;
+      p.fijo=!!p.fijo;
     });
     Object.keys(out.pagos).forEach(function(k){
       var pg=out.pagos[k]||{};
@@ -329,11 +330,11 @@ window.MT_resumenTanda=resumenTanda;
 window.MT_fechaRonda=fechaRonda;
 
 function renumerar(){aplicarOrden(slots());}
-function addParticipante(nombre,tel,cant,alInicio){
+function addParticipante(nombre,tel,cant,alInicio,fijo){
   if(MT.consulta)return false;
   nombre=(nombre||'').trim();if(!nombre)return false;
   cant=Math.max(1,Math.min(10,Number(cant)||1));
-  var p={id:uid(),nombre:nombre,tel:(tel||'').trim(),turnos:[]};
+  var p={id:uid(),nombre:nombre,tel:(tel||'').trim(),turnos:[],fijo:!!fijo};
   S.participantes.push(p);
   var nuevos=[];for(var i=0;i<cant;i++)nuevos.push({p:p});
   aplicarOrden(alInicio?nuevos.concat(slots()):slots().concat(nuevos));
@@ -368,16 +369,30 @@ window.MT_mover=mover;
 function sortearTurnos(){
   if(MT.consulta)return false;
   var list=slots();if(list.length<2)return false;
-  var nums=list.map(function(s){return s.turno;});
+  /* Los participantes marcados 📌 fijos NO se mueven: conservan sus
+     turnos exactos y el sorteo reparte solo los turnos de los demás. */
+  var libres=list.filter(function(s){return !s.p.fijo;});
+  if(libres.length<2){toast('Casi todos los turnos están fijos: no hay qué sortear');return false;}
+  var nums=libres.map(function(s){return s.turno;});
   for(var i=nums.length-1;i>0;i--){
     var j=Math.floor(Math.random()*(i+1));
     var t=nums[i];nums[i]=nums[j];nums[j]=t;
   }
-  var porNum=list.map(function(s,i){return {p:s.p,nuevo:nums[i]};})
-    .sort(function(a,b){return a.nuevo-b.nuevo;});
+  var porNum=list.map(function(s){
+    var i=libres.indexOf(s);
+    return {p:s.p,nuevo:i>=0?nums[i]:s.turno};
+  }).sort(function(a,b){return a.nuevo-b.nuevo;});
   aplicarOrden(porNum);
   save();render();return true;
 }
+function toggleFijo(pid){ /* 📌 «no mover en el sorteo» */
+  if(MT.consulta)return false;
+  var p=S.participantes.find(function(x){return x.id===pid;});
+  if(!p)return false;
+  p.fijo=!p.fijo;
+  save();render();return true;
+}
+window.MT_toggleFijo=toggleFijo;
 function togglePago(ronda,pid,idx){
   if(MT.consulta)return false;
   var p=S.participantes.find(function(x){return x.id===pid;});
@@ -555,11 +570,12 @@ function renderTanda(){
   porTurno().forEach(function(p){
     var ts=turnosDe(p);
     var badge=ts.join('·');
-    h+='<div class="prow"><span class="turno"'+(badge.length>2?' style="font-size:11px"':'')+'>'+badge+'</span><div class="sp"><b>'+esc(p.nombre)+'</b>'+
+    h+='<div class="prow"><span class="turno"'+(badge.length>2?' style="font-size:11px"':'')+'>'+badge+'</span><div class="sp"><b>'+esc(p.nombre)+'</b>'+(p.fijo?' 📌':'')+
       (ts.length>1?'<div class="mut">🪙 Tiene '+ts.length+' turnos: '+ts.join(' y ')+'</div>':'')+
       (org&&p.tel?'<div class="mut">📱 '+esc(p.tel)+'</div>':'')+'</div>'+
       (org?((ts[0]!==1?'<button class="btn ghost sm" data-act="pUp" data-id="'+p.id+'" title="Subir un lugar">↑</button>':'')+
         (ts[ts.length-1]!==r.n?'<button class="btn ghost sm" data-act="pDown" data-id="'+p.id+'" title="Bajar un lugar">↓</button>':'')+
+        '<button class="btn ghost sm" data-act="pFijo" data-id="'+p.id+'" title="No mover en el sorteo">'+(p.fijo?'📌 Fijo':'Fijar')+'</button>'+
         '<button class="btn ghost sm" data-act="pDel" data-id="'+p.id+'">Quitar</button>'):'')+'</div>';
   });
   h+='</div>';
@@ -569,6 +585,7 @@ function renderTanda(){
       '<label class="f">Teléfono (opcional, solo lo ves tú)</label><input class="in" id="pTel" type="tel" maxlength="25" placeholder="81 0000 0000">'+
       '<div class="two"><div><label class="f">¿Cuántos turnos toma?</label><input class="in" id="pCant" type="number" min="1" max="10" value="1" inputmode="numeric"></div>'+
       '<div><label class="f">Orden</label><label class="row" style="gap:8px;margin-top:6px"><input type="checkbox" class="chk" id="pPrimero"><span>Poner en el turno 1 (como quien organiza)</span></label></div></div>'+
+      '<label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" class="chk" id="pFijo"><span>📌 No mover en el sorteo (sus turnos quedan fijos)</span></label>'+
       '<div class="row" style="margin-top:12px"><button class="btn sm" data-act="pAdd">+ Agregar</button>'+
       (r.n>1?'<button class="btn sec sm" data-act="sortear">🎲 Sortear turnos</button>':'')+'</div></div>';
   }
@@ -873,11 +890,13 @@ document.addEventListener('click',function(ev){
     case 'pAdd': {
       var n=document.getElementById('pNombre'),t=document.getElementById('pTel');
       var c=document.getElementById('pCant'),f=document.getElementById('pPrimero');
-      if(!addParticipante(n.value,t.value,c?Number(c.value)||1:1,!!(f&&f.checked)))
+      var fj=document.getElementById('pFijo');
+      if(!addParticipante(n.value,t.value,c?Number(c.value)||1:1,!!(f&&f.checked),!!(fj&&fj.checked)))
         toast('Escribe el nombre del participante');
       break; }
     case 'pUp': mover(el.dataset.id,-1); break;
     case 'pDown': mover(el.dataset.id,1); break;
+    case 'pFijo': toggleFijo(el.dataset.id); break;
     case 'pDel':
       if(confirm('¿Quitar a este participante? Sus pagos registrados se conservan en el historial de rondas.'))
         removeParticipante(el.dataset.id);
