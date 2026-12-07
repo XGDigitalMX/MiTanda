@@ -155,7 +155,7 @@ function sheetHead(t){
 /* ---------- estado ---------- */
 function defaultState(kind){
   if(kind==='rifa')return {v:1,kind:'rifa',
-    config:{premio:'',foto:'',precio:0,cantidad:100,fechaSorteo:'',base:'Loteria Nacional'},
+    config:{premio:'',foto:'',contacto:'',precio:0,cantidad:100,fechaSorteo:'',base:'Loteria Nacional'},
     numeros:{},ganador:null};
   return {v:1,kind:'tanda',
     config:{monto:0,periodo:'semanal',inicio:'',modoFechas:'intervalo',
@@ -796,6 +796,7 @@ function renderRifa(){
     h+='<div class="card"><h2 class="sec">Configuración</h2>'+
       '<label class="f">Premio</label><input class="in" id="cfgPremio" type="text" maxlength="80" value="'+esc(cfg.premio||'')+'" placeholder="Ej. Pantalla 55&quot;">'+
       '<label class="f">Foto del premio (enlace de la imagen)</label><input class="in" id="cfgFoto" type="url" maxlength="500" value="'+esc(cfg.foto||'')+'" placeholder="https://…">'+
+      '<label class="f">Tu WhatsApp (para que te pidan números)</label><input class="in" id="cfgContacto" type="tel" maxlength="25" value="'+esc(cfg.contacto||'')+'" placeholder="Ej. 81 1234 5678">'+
       '<div class="two"><div><label class="f">Precio por número ($)</label><input class="in" id="cfgPrecio" type="number" min="0" inputmode="numeric" value="'+(cfg.precio||'')+'"></div>'+
       '<div><label class="f">Cantidad de números</label><input class="in" id="cfgCantidad" type="number" min="1" max="1000" inputmode="numeric" value="'+(cfg.cantidad||100)+'"></div></div>'+
       '<div class="two"><div><label class="f">Fecha del sorteo</label><input class="in" id="cfgFecha" type="date" value="'+esc(cfg.fechaSorteo||'')+'"></div>'+
@@ -821,14 +822,22 @@ function renderRifa(){
 }
 
 /* ---------- hojas ---------- */
+function waBtnRifa(n){
+  var tel=(S.config.contacto||'').replace(/\D/g,'');
+  if(!tel)return '<p class="mut">Si lo quieres, escribe al organizador.</p>';
+  if(tel.length===10)tel='52'+tel;
+  var msg='Hola, quiero el número '+padNum(n)+' de la rifa '+(S.config.premio||MT.name||'')+
+    ' ('+money(S.config.precio)+' el número). ¿Sigue disponible?';
+  return '<a class="btn" style="display:block;text-align:center;margin-top:12px;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/'+
+    tel+'?text='+encodeURIComponent(msg)+'">📲 Pedirlo por WhatsApp</a>';
+}
 function numSheet(n){
   var e=S.numeros[String(n)];
   if(MT.consulta){
     openSheet(sheetHead('Número '+padNum(n))+
       (e?'<p style="font-size:16px">Lo tiene: <b>'+esc(e.nombre||'—')+'</b></p>'+
          '<p class="mut">Estado: '+(e.estado==='pagado'?'✅ Pagado':'🟠 Apartado')+'</p>'
-        :'<p style="font-size:16px">Este número está <b>libre</b>.</p>'+
-         '<p class="mut">Si lo quieres, escribe al organizador.</p>'));
+        :'<p style="font-size:16px">Este número está <b>libre</b>.</p>'+waBtnRifa(n)));
     return;
   }
   openSheet(sheetHead('Número '+padNum(n))+
@@ -1051,6 +1060,7 @@ document.addEventListener('click',function(ev){
     case 'cfgSaveRifa': {
       S.config.premio=document.getElementById('cfgPremio').value.trim();
       S.config.foto=document.getElementById('cfgFoto').value.trim();
+      S.config.contacto=document.getElementById('cfgContacto').value.trim();
       S.config.precio=Math.max(0,Number(document.getElementById('cfgPrecio').value)||0);
       S.config.cantidad=Math.min(1000,Math.max(1,Number(document.getElementById('cfgCantidad').value)||100));
       S.config.fechaSorteo=document.getElementById('cfgFecha').value||'';
