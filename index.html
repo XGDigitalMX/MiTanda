@@ -769,14 +769,21 @@ function renderRifa(){
   var h=topBar('🎟️ Rifa · '+(org?'Organizador':'Solo consulta'));
   h+='<main>';
   if(cfg.foto)h+='<img src="'+esc(cfg.foto)+'" alt="Foto del premio" style="width:100%;border-radius:14px;display:block;margin-bottom:12px">';
-  h+='<div class="card"><div class="stat">'+
-    '<div><span class="big">'+r.pagados+'</span><small>Pagados</small></div>'+
-    '<div><span class="big">'+r.apartados+'</span><small>Apartados</small></div>'+
-    '<div><span class="big">'+r.libres+'</span><small>Libres</small></div>'+
-    '<div><span class="big">'+money(r.recaudado)+'</span><small>Recaudado</small></div></div>'+
-    '<p class="mut" style="margin:10px 0 0">🏆 Premio: <b>'+esc(cfg.premio||'—')+'</b> · 💰 '+money(cfg.precio)+
-    ' el número'+(cfg.fechaSorteo?' · 📅 '+esc(cfg.fechaSorteo):'')+'</p>'+
-    '<button class="btn sec sm" style="margin-top:10px" data-act="waDisponibles">📋 Copiar disponibles p/ WhatsApp</button></div>';
+  if(org){
+    h+='<div class="card"><div class="stat">'+
+      '<div><span class="big">'+r.pagados+'</span><small>Pagados</small></div>'+
+      '<div><span class="big">'+r.apartados+'</span><small>Apartados</small></div>'+
+      '<div><span class="big">'+r.libres+'</span><small>Libres</small></div>'+
+      '<div><span class="big">'+money(r.recaudado)+'</span><small>Recaudado</small></div></div>'+
+      '<p class="mut" style="margin:10px 0 0">🏆 Premio: <b>'+esc(cfg.premio||'—')+'</b> · 💰 '+money(cfg.precio)+
+      ' el número'+(cfg.fechaSorteo?' · 📅 '+esc(cfg.fechaSorteo):'')+'</p>'+
+      '<button class="btn sec sm" style="margin-top:10px" data-act="waDisponibles">📋 Copiar disponibles p/ WhatsApp</button></div>';
+  }else{
+    /* En consulta NO se muestran conteos ni recaudado: eso solo lo ve el
+       organizador con su PIN. El comprador solo ve premio y precio. */
+    h+='<div class="card"><p class="mut" style="margin:0">🏆 Premio: <b>'+esc(cfg.premio||'—')+'</b> · 💰 '+money(cfg.precio)+
+      ' el número'+(cfg.fechaSorteo?' · 📅 '+esc(cfg.fechaSorteo):'')+'</p></div>';
+  }
 
   if(S.ganador){
     var gw=S.ganador;
